@@ -1,0 +1,429 @@
+openapi: 3.1.0
+info:
+  title: Todo Evolution API
+  description: |
+    REST API for the Todo Evolution web application.
+    All endpoints require JWT authentication via Bearer token.
+  version: 2.0.0
+  contact:
+    name: Todo Evolution
+servers:
+  - url: http://localhost:8000
+    description: Local development
+  - url: https://api.todo-evolution.example.com
+    description: Production
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      description: Check if the API is running
+      operationId: healthCheck
+      security: []
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "healthy"
+                  version:
+                    type: string
+                    example: "2.0.0"
+
+  /api/v1/tasks:
+    get:
+      summary: List tasks
+      description: Get all tasks for the authenticated user with optional filters
+      operationId: listTasks
+      parameters:
+        - name: priority
+          in: query
+          schema:
+            $ref: '#/components/schemas/Priority'
+        - name: completed
+          in: query
+          schema:
+            type: boolean
+        - name: tag
+          in: query
+          schema:
+            type: string
+          description: Filter by tag (include #)
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search in title and description
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [priority, due, title, created]
+            default: created
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      summary: Create task
+      description: Create a new task for the authenticated user
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/tasks/{task_id}:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: integer
+
+    get:
+      summary: Get task
+      description: Get a specific task by ID (only if owned by user)
+      operationId: getTask
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      summary: Update task
+      description: Partially update a task (only if owned by user)
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+      responses:
+        '200':
+          description: Task updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      summary: Delete task
+      description: Delete a task (only if owned by user)
+      operationId: deleteTask
+      responses:
+        '204':
+          description: Task deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/tasks/{task_id}/complete:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: integer
+
+    post:
+      summary: Complete task
+      description: |
+        Mark a task as complete. If the task has recurrence (DAILY/WEEKLY),
+        a new task will be automatically created for the next period.
+      operationId: completeTask
+      responses:
+        '200':
+          description: Task completed (may include new recurring task)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  completed_task:
+                    $ref: '#/components/schemas/TaskResponse'
+                  new_task:
+                    $ref: '#/components/schemas/TaskResponse'
+                    description: Only present if task had recurrence
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/tasks/{task_id}/toggle:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: integer
+
+    post:
+      summary: Toggle task completion
+      description: Toggle the completion status of a task
+      operationId: toggleTask
+      responses:
+        '200':
+          description: Task toggled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token from Better Auth
+
+  schemas:
+    Priority:
+      type: string
+      enum: [HIGH, MEDIUM, LOW]
+      description: Task priority level
+
+    Recurrence:
+      type: string
+      enum: [NONE, DAILY, WEEKLY]
+      description: Task recurrence pattern
+
+    TaskCreate:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: "Buy groceries"
+        description:
+          type: string
+          nullable: true
+          example: "Milk, eggs, bread"
+        priority:
+          $ref: '#/components/schemas/Priority'
+          default: LOW
+        tags:
+          type: array
+          items:
+            type: string
+            pattern: '^#'
+          example: ["#shopping", "#home"]
+        due_date:
+          type: string
+          format: date
+          nullable: true
+          example: "2026-02-10"
+        recurrence:
+          $ref: '#/components/schemas/Recurrence'
+          default: NONE
+
+    TaskUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+        tags:
+          type: array
+          items:
+            type: string
+            pattern: '^#'
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        recurrence:
+          $ref: '#/components/schemas/Recurrence'
+
+    TaskResponse:
+      type: object
+      required:
+        - id
+        - user_id
+        - title
+        - priority
+        - completed
+        - tags
+        - recurrence
+        - created_at
+        - updated_at
+        - is_overdue
+      properties:
+        id:
+          type: integer
+          example: 1
+        user_id:
+          type: string
+          example: "user_abc123"
+        title:
+          type: string
+          example: "Buy groceries"
+        description:
+          type: string
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+        completed:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        due_date:
+          type: string
+          format: date-time
+          nullable: true
+        recurrence:
+          $ref: '#/components/schemas/Recurrence'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        is_overdue:
+          type: boolean
+          description: True if task is incomplete and past due date
+
+    TaskListResponse:
+      type: object
+      required:
+        - tasks
+        - total
+        - page
+        - per_page
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskResponse'
+        total:
+          type: integer
+          description: Total number of tasks matching filters
+        page:
+          type: integer
+        per_page:
+          type: integer
+
+    Error:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: string
+          example: "Task not found"
+
+    ValidationError:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            properties:
+              loc:
+                type: array
+                items:
+                  type: string
+              msg:
+                type: string
+              type:
+                type: string
+
+  responses:
+    Unauthorized:
+      description: Authentication required or invalid token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            detail: "Invalid or expired token"
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            detail: "Task not found"
+
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'

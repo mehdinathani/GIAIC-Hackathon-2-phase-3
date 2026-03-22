@@ -1,0 +1,146 @@
+openapi: "3.1.0"
+info:
+  title: Chat API - Gemini AI Chatbot
+  version: "1.0.0"
+  description: >
+    Chat endpoints for AI-powered task management.
+    All endpoints require JWT Bearer authentication.
+
+paths:
+  /api/v1/chat:
+    post:
+      operationId: sendChatMessage
+      summary: Send a message to the AI assistant
+      description: >
+        Accepts a user message, processes it through the Gemini AI
+        agent (which may invoke MCP tools), and returns the AI's
+        final response along with any tool calls that were made.
+      tags: [Chat]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+      responses:
+        "200":
+          description: AI response with optional tool call results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "400":
+          description: Invalid request (empty message, too long)
+        "401":
+          description: Unauthorized (missing or invalid JWT)
+        "429":
+          description: Rate limited (Gemini quota exceeded)
+        "503":
+          description: AI provider unavailable
+
+  /api/v1/chat/messages:
+    get:
+      operationId: getChatHistory
+      summary: Get conversation history for the current user
+      description: >
+        Returns the most recent messages for the authenticated user,
+        ordered chronologically (oldest first).
+      tags: [Chat]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 100
+          description: Maximum number of messages to return
+      responses:
+        "200":
+          description: List of messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageListResponse"
+        "401":
+          description: Unauthorized
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 10000
+          description: The user's message to the AI assistant
+
+    ChatResponse:
+      type: object
+      required: [reply, tool_calls_made]
+      properties:
+        reply:
+          type: string
+          description: The AI assistant's final text response
+        tool_calls_made:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolCallResult"
+          description: List of tool calls the AI made during processing
+
+    ToolCallResult:
+      type: object
+      required: [tool, args, result]
+      properties:
+        tool:
+          type: string
+          description: Name of the MCP tool that was called
+        args:
+          type: object
+          description: Arguments passed to the tool
+        result:
+          type: object
+          description: Result returned by the tool
+
+    MessageResponse:
+      type: object
+      required: [id, role, content, created_at]
+      properties:
+        id:
+          type: integer
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        tool_calls_made:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolCallResult"
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    MessageListResponse:
+      type: object
+      required: [messages, count]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageResponse"
+        count:
+          type: integer

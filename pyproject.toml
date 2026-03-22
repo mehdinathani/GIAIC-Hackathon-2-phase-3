@@ -1,0 +1,51 @@
+[project]
+name = "todo-evolution-phase2"
+version = "2.0.0"
+description = "Todo Evolution - Full-Stack Web Application with Neon PostgreSQL"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "pydantic>=2.0",
+    "rich>=13.0",
+    "typer>=0.9",
+    "questionary>=2.0",
+    "fastapi>=0.115.0",
+    "sqlmodel>=0.0.22",
+    "psycopg2-binary>=2.9",
+    "pyjwt>=2.8",
+    "asyncpg>=0.30.0",
+    "uvicorn>=0.32.0",
+    "python-dotenv>=1.0",
+    "alembic>=1.14",
+    "httpx>=0.28",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=4.0",
+    "pytest-asyncio>=0.24",
+]
+
+[project.scripts]
+todo = "todo.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/todo"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend"]
+addopts = "-v --tb=short"
+asyncio_mode = "auto"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "pytest-asyncio>=0.24.0",
+]
